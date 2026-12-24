@@ -25,6 +25,10 @@
          exactly the v3 link. HandoffWeb = the tap loaded a page inside Instagram instead of opening the app.
        - "Tap + to save it" under the button; the follow ask moved to after the listen: when someone comes back
          from Spotify after 20+ seconds, the big button becomes "Follow us on Spotify".
+    4. v5 (Dec 2026): a second, always-visible "Follow us on Spotify" button under Listen (id followTop). It is a
+       plain link like the others. A tap sends SpotifyFollowTapFirst, plus ViewContent if this visit hasn't sent
+       one yet, so the ads still count the visit. The after-listen button keeps its own event, SpotifyFollowTap,
+       and replaces this one when it appears.
     Add ?debug=1 to the address to see the events on the page; in debug mode nothing is sent to Meta. With debug
     on, &os=android&iab=ig pretends to be Android inside Instagram and &returned=1 shows the after-listen state
     (layout checks only; they don't change what a phone really does).
@@ -40,6 +44,8 @@
   p{color:#aaa;margin:0 0 22px}
   a.btn{display:block;background:#1DB954;color:#111;text-decoration:none;font-weight:700;padding:15px 18px;border-radius:999px;margin:0 0 14px;font-size:17px}
   a.btn:focus-visible{outline:3px solid #fff;outline-offset:2px}
+  a.btn.ghost{background:transparent;color:#1DB954;border:2px solid #1DB954;padding:13px 16px;margin:20px 0 14px}
+  .returned #followTop,.returned #followTopWhy{display:none}
   .returned #spotify{background:transparent;color:#1DB954;border:2px solid #1DB954;padding:13px 16px}
   .why{color:#bbb;font-size:14px;line-height:1.45;margin:-4px 0 16px}
   small{display:block;color:#888;font-size:13px;line-height:1.45}
@@ -57,6 +63,8 @@
   <div class="why" id="followWhy" hidden>Followers get our next song in their Release Radar.</div>
   <a class="btn" id="spotify" href="https://open.spotify.com/track/5lRfv9ZuZTer2lP720t81X">Listen on Spotify</a>
   <small id="hint">Opens the Spotify app. Like it? Tap ＋ to save it.</small>
+  <a class="btn ghost" id="followTop" href="https://open.spotify.com/artist/5YkwretAI76aIwY8Inrtyr">Follow us on Spotify</a>
+  <div class="why" id="followTopWhy">Followers get our next song in their Release Radar.</div>
   <small id="fallback" hidden><a id="webfallback" href="https://open.spotify.com/track/5lRfv9ZuZTer2lP720t81X">Spotify didn't open? Open it in the browser</a></small>
 </main>
 <script>
@@ -88,6 +96,7 @@
         if (arm === 'intent') {
           document.getElementById('spotify').href = intentFor(TRACK);
           document.getElementById('followBig').href = intentFor(ARTIST);
+          document.getElementById('followTop').href = intentFor(ARTIST);
           document.getElementById('fallback').hidden = false;
         }
       }
@@ -111,8 +120,16 @@
     el.addEventListener('pointerdown', fire);
     el.addEventListener('click', fire);
   }
-  report(document.getElementById('spotify'), function () {
-    fbq('track', 'ViewContent', { content_name: 'The Weatherman', content_category: 'spotify' });
+  var sentView = false;                        // at most one ViewContent per visit, whichever button comes first
+  function view(category) {
+    if (sentView) return;
+    sentView = true;
+    fbq('track', 'ViewContent', { content_name: 'The Weatherman', content_category: category });
+  }
+  report(document.getElementById('spotify'), function () { view('spotify'); });
+  report(document.getElementById('followTop'), function () {
+    fbq('trackCustom', 'SpotifyFollowTapFirst');
+    view('spotify_follow');
   });
   report(document.getElementById('followBig'), function () { fbq('trackCustom', 'SpotifyFollowTap'); });
 </script>
@@ -141,7 +158,7 @@
         if (!outcome && document.visibilityState === 'visible') { outcome = 'none'; ev('HandoffNone', { ms: 3000 }); }
       }, 3000);
     }
-    ['spotify', 'followBig', 'webfallback'].forEach(function (id) {
+    ['spotify', 'followBig', 'followTop', 'webfallback'].forEach(function (id) {
       var el = document.getElementById(id);
       if (el) el.addEventListener('click', onTap);
     });
